@@ -277,6 +277,15 @@ let highlights = {};
 try{ highlights = JSON.parse(localStorage.getItem(HL_KEY) || '{}'); }catch(e){ highlights = {}; }
 function saveHighlights(){ localStorage.setItem(HL_KEY, JSON.stringify(highlights)); }
 
+const FILTER_KEY = 'memorize_filter_v1';
+let savedFilter = {};
+try{ savedFilter = JSON.parse(localStorage.getItem(FILTER_KEY) || '{}'); }catch(e){ savedFilter = {}; }
+function saveFilter(){
+  localStorage.setItem(FILTER_KEY, JSON.stringify({
+    subject:state.subject, chapter:state.chapter, courseOnly:state.courseOnly, mod:state.mod
+  }));
+}
+
 const VALID_IDS = new Set(QUESTIONS.map(q=>q.id));
 Object.keys(progress).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete progress[id]; });
 Object.keys(highlights).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete highlights[id]; });
@@ -315,10 +324,10 @@ function richText(qid, text, field){
 
 const state = {
   route:'home',
-  subject:'all',
-  chapter:'all',
-  courseOnly:true,
-  mod:'all',
+  subject:savedFilter.subject||'all',
+  chapter:savedFilter.chapter||'all',
+  courseOnly:savedFilter.courseOnly!==false,
+  mod:savedFilter.mod||'all',
   list:[],
   idx:0,
   picked:null,
@@ -463,23 +472,23 @@ function filtersBar(){
     <select id="filter-subject">
       ${subs.map(s=>`<option value="${s}" ${state.subject===s?'selected':''}>${s==='all'?'全部科目':s}</option>`).join('')}
     </select>
+    <select id="filter-chapter"></select>
     <select id="filter-mod">
       ${mods.map(m=>`<option value="${m[0]}" ${state.mod===m[0]?'selected':''}>${m[1]}</option>`).join('')}
     </select>
-    <select id="filter-chapter"></select>
     <label class="chk"><input type="checkbox" id="filter-course" ${state.courseOnly?'checked':''}> 仅课程范围</label>
   </div>`;
 }
 
 function bindFilters(){
   const s = el('filter-subject');
-  if(s){ s.onchange = ()=>{ state.subject=s.value; state.chapter='all'; applyFilters(); renderFilters(); route(); }; }
-  const m = el('filter-mod');
-  if(m){ m.onchange = ()=>{ state.mod=m.value; applyFilters(); route(); }; }
+  if(s){ s.onchange = ()=>{ state.subject=s.value; state.chapter='all'; applyFilters(); renderFilters(); saveFilter(); route(); }; }
   const c = el('filter-chapter');
-  if(c){ c.onchange = ()=>{ state.chapter=c.value; applyFilters(); route(); }; }
+  if(c){ c.onchange = ()=>{ state.chapter=c.value; applyFilters(); saveFilter(); route(); }; }
+  const m = el('filter-mod');
+  if(m){ m.onchange = ()=>{ state.mod=m.value; applyFilters(); saveFilter(); route(); }; }
   const co = el('filter-course');
-  if(co){ co.onchange = ()=>{ state.courseOnly=co.checked; applyFilters(); renderFilters(); route(); }; }
+  if(co){ co.onchange = ()=>{ state.courseOnly=co.checked; applyFilters(); renderFilters(); saveFilter(); route(); }; }
 }
 
 function goMod(mod){
@@ -487,6 +496,7 @@ function goMod(mod){
   state.subject = 'all';
   state.chapter = 'all';
   applyFilters();
+  saveFilter();
   if(state.route==='home'){ location.hash = 'quiz'; }
   else{ route(); }
 }
@@ -588,12 +598,12 @@ function chapterRows(subject){
 }
 
 function goSubj(subj, mode){
-  state.subject = subj; state.chapter='all'; applyFilters();
+  state.subject = subj; state.chapter='all'; applyFilters(); saveFilter();
   location.hash = mode;
 }
 function goChapter(subject, chapter, mode){
   state.subject = subject; state.chapter = chapter; state.mod = 'all';
-  applyFilters();
+  applyFilters(); saveFilter();
   location.hash = mode || 'quiz';
 }
 
@@ -924,12 +934,14 @@ function togglePlan(i, checked){
 
 /* ===== 路由与统计 ===== */
 function updateTopStats(){
-  const know = QUESTIONS.filter(q=>pstate(q.id)==='know').length;
-  const weak = QUESTIONS.filter(q=>pstate(q.id)==='weak').length;
+  const base = QUESTIONS.filter(q=>(state.courseOnly?q.course:true) && (state.subject==='all'||q.subject===state.subject));
+  const know = base.filter(q=>pstate(q.id)==='know').length;
+  const weak = base.filter(q=>pstate(q.id)==='weak').length;
+  const prac = know+weak;
   if(el('stat-know')) el('stat-know').textContent = know;
   if(el('stat-weak')) el('stat-weak').textContent = weak;
-  if(el('stat-prac')) el('stat-prac').textContent = know+weak;
-  if(el('stat-total')) el('stat-total').textContent = QUESTIONS.length - know - weak;
+  if(el('stat-prac')) el('stat-prac').textContent = prac;
+  if(el('stat-total')) el('stat-total').textContent = base.length - prac;
 }
 
 function route(){
