@@ -91,6 +91,7 @@ body{
 .opts{display:flex;flex-direction:column;gap:10px}
 .opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;background:var(--card);font:inherit;text-align:left;width:100%;color:var(--ink)}
 .opt .k{font-weight:700;color:var(--teal);flex:0 0 22px}
+.opt.picked{background:var(--teal-soft);border-color:var(--teal);border-width:1.5px}
 .opt.correct{background:var(--ok-soft);border-color:var(--ok)}
 .opt.wrong{background:var(--red-soft);border-color:var(--red)}
 .opt:disabled{cursor:default}
@@ -522,6 +523,7 @@ function pickOpt(k){
   const ok = k === q.answer;
   document.querySelectorAll('.opt').forEach(b=>{
     const bk = b.dataset.k;
+    b.classList.toggle('picked', bk===k);
     if(bk===q.answer) b.classList.add('correct');
     if(bk===k && !ok) b.classList.add('wrong');
   });
@@ -533,6 +535,7 @@ function pickJudge(v){
   state.picked = v;
   const ok = v===q.answer;
   document.querySelectorAll('.opt').forEach(b=>{
+    b.classList.toggle('picked', b.textContent.trim()===v);
     if(b.textContent.trim()===q.answer) b.classList.add('correct');
     if(b.textContent.trim()===v && !ok) b.classList.add('wrong');
   });
