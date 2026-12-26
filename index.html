@@ -246,7 +246,7 @@ function richText(qid, text){
   (highlights[qid]||[]).forEach(hl=>{
     if(!hl) return;
     const safe = esc(hl);
-    t = t.split(safe).join(`<mark class="hl">${safe}</mark>`);
+    t = t.split(safe).join(`<mark class="hl" onclick="unmarkThis(this,event)">${safe}</mark>`);
   });
   return t;
 }
@@ -609,7 +609,6 @@ function renderCardOne(){
   const box = el('cards-body');
   const q = current();
   if(!q){ box.innerHTML='<div class="empty">当前筛选下没有卡片</div>'; return; }
-  const hls = highlights[q.id] || [];
   box.innerHTML = `
     <div class="flip-zone">
       <div class="flip-card ${state.revealed?'flipped':''} ${state.pen?'pen-on':''}" id="flip" onclick="flipCard()" onmouseup="onPenUp(event)">
@@ -619,19 +618,18 @@ function renderCardOne(){
             <span class="badge red">${esc(q.subject)}</span>
           </div>
           <div class="big-q serif">${richText(q.id, q.q)}</div>
-          <div class="flip-hint">${state.pen?'按住拖动框选文字即可高亮':'点击查看答案'}</div>
+          <div class="flip-hint">${state.pen?'框选文字高亮；再框一次或点高亮处取消':'点击查看答案'}</div>
         </div>
         <div class="flip-face flip-back">
           <div class="big-a">${richText(q.id, q.answer)}</div>
           ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis)}</div>`:''}
-          <div class="flip-hint">${state.pen?'按住拖动框选文字即可高亮':'点击返回题目'}</div>
+          <div class="flip-hint">${state.pen?'框选文字高亮；再框一次或点高亮处取消':'点击返回题目'}</div>
         </div>
       </div>
     </div>
     <div class="action-row">
       <button class="btn soft" onclick="stepCard(-1)">上一张</button>
       <button class="btn soft ${state.pen?'pen-on':''}" onclick="togglePen()">${state.pen?'✏️ 高亮中':'✏️ 高亮笔'}</button>
-      ${hls.length?`<button class="btn soft" onclick="clearHighlights()">清除高亮</button>`:''}
       <button class="btn amber" onclick="markCard('weak', event)">不熟 · 待会再测</button>
       <button class="btn ok" onclick="markCard('know', event)">秒懂 · 直接秒了</button>
       <span class="spacer"></span>
@@ -647,14 +645,20 @@ function onPenUp(ev){
   if(!txt) return;
   const q = current(); if(!q) return;
   if(!highlights[q.id]) highlights[q.id] = [];
-  if(!highlights[q.id].includes(txt)) highlights[q.id].push(txt);
+  const i = highlights[q.id].indexOf(txt);
+  if(i>=0) highlights[q.id].splice(i,1); else highlights[q.id].push(txt);
+  if(!highlights[q.id].length) delete highlights[q.id];
   saveHighlights();
   sel.removeAllRanges();
   renderCardOne();
 }
-function clearHighlights(){
+function unmarkThis(el, ev){
+  if(!state.pen) return;
+  ev.stopPropagation();
   const q = current(); if(!q) return;
-  delete highlights[q.id];
+  const txt = el.textContent.trim();
+  highlights[q.id] = (highlights[q.id]||[]).filter(h=>h!==txt);
+  if(!highlights[q.id].length) delete highlights[q.id];
   saveHighlights(); renderCardOne();
 }
 function markCard(s, ev){
