@@ -127,6 +127,20 @@ body{
 .opt:disabled{cursor:default}
 .judge-btn{flex:1}
 
+/* 默写自测：作答区 */
+.self-input{width:100%;min-height:96px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;line-height:1.7;background:var(--paper);resize:vertical;color:var(--ink)}
+.self-input:focus{outline:none;border-color:var(--teal)}
+.self-input:disabled{background:var(--card)}
+.self-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.verdict{font-size:13px;font-weight:700;border-radius:10px;padding:8px 12px}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--red-soft);color:var(--red)}
+.verdict.empty{background:var(--paper);color:var(--muted)}
+.diff-miss{color:var(--red);border-bottom:1px solid var(--red);font-weight:700}
+.diff-extra{color:var(--red);text-decoration:line-through}
+.self-ans{font-size:14px;line-height:1.8}
+.self-ans .lab{color:var(--muted);font-size:12px;display:block;margin-bottom:2px}
+
 /* 反馈区 */
 .feedback{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;display:none;flex-direction:column;gap:10px}
 .feedback.show{display:flex}
@@ -372,6 +386,8 @@ const state = {
   idx:0,
   picked:null,
   revealed:false,
+  selfText:'',
+  selfChecked:false,
   pen:false,
   openSubj:null,
   calY:new Date().getFullYear(),
@@ -655,6 +671,7 @@ function typeLabel(t){
 
 function renderQuiz(){
   const list = state.list;
+  state.selfText=''; state.selfChecked=false;
   el('view').innerHTML = `
     ${filtersBar()}
     <div class="progress-line">
@@ -674,6 +691,7 @@ function renderQuizOne(){
   if(!q){ box.innerHTML = '<div class="empty">当前筛选下没有题目</div>'; return; }
   state.picked = null; state.revealed = false;
 
+  const isSelf = q.type==='card' || q.type==='blank';
   let optsHtml = '';
   if(q.type==='choice'){
     optsHtml = `<div class="opts">` + q.options.map(o=>`
@@ -686,7 +704,21 @@ function renderQuizOne(){
       <button class="opt judge-btn" onclick="pickJudge('错误')">错误</button>
     </div>`;
   } else {
-    optsHtml = `<div class="opts"><button class="opt" onclick="revealAns()">显示答案自测</button></div>`;
+    optsHtml = `
+      <textarea id="self-input" class="self-input" placeholder="凭记忆写出答案（可只写要点），再点「确认答案」对照批改" ${state.selfChecked?'disabled':''}>${esc(state.selfText)}</textarea>
+      <div class="self-row">
+        <button class="btn ok" onclick="checkSelf()">确认答案</button>
+        ${state.selfChecked?`<button class="btn soft" onclick="rewriteSelf()">重写</button>`:''}
+      </div>`;
+  }
+
+  let fbHtml = '';
+  if(isSelf){
+    fbHtml = state.selfChecked ? selfFeedbackHtml(q) : '';
+  } else {
+    fbHtml = `
+      <div class="ans-line">参考答案：<b>${richText(q.id, q.answer, 'a')}</b></div>
+      ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis, 'an')}</div>`:''}`;
   }
 
   box.innerHTML = `
@@ -700,9 +732,8 @@ function renderQuizOne(){
       ${q.img?`<img class="q-img" src="${q.img}" alt="图1-1">`:''}
       ${state.pen?'<div class="flip-hint">框选文字高亮；再框一次或点高亮处取消</div>':''}
       ${optsHtml}
-      <div class="feedback" id="fb">
-        <div class="ans-line">参考答案：<b>${richText(q.id, q.answer, 'a')}</b></div>
-        ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis, 'an')}</div>`:''}
+      <div class="feedback ${isSelf&&state.selfChecked?'show':''}" id="fb">
+        ${fbHtml}
         <div class="action-row">
           <button class="btn amber" onclick="mark('weak', event)">不熟 · 待会再测</button>
           <button class="btn ok" onclick="mark('know', event)">秒懂 · 直接秒了</button>
@@ -748,6 +779,55 @@ function revealAns(){
   state.revealed = true;
   el('fb').classList.add('show');
 }
+
+/* ===== 默写自测：作答对照批改 ===== */
+function normChars(s){
+  return String(s||'').toLowerCase()
+    .replace(/\s/g,'')
+    .replace(/[，。、；：（）“”‘’《》〈〉…—·.,;:!?()【】\[\]"'\-/\\]/g,'')
+    .split('');
+}
+function escPlain(s){ return esc(s).replace(/\n/g,'<br>'); }
+function lcsAlign(U,R){
+  const m=U.length,n=R.length;
+  const dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));
+  for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)
+    dp[i][j]=U[i]===R[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  let i=0,j=0,ref='',usr='',wrong=0;
+  while(i<m||j<n){
+    if(i<m&&j<n&&U[i]===R[j]){ ref+=escPlain(R[j]); usr+=escPlain(U[i]); i++; j++; }
+    else if(j<n&&(i===m||dp[i][j+1]>=dp[i+1][j])){ ref+=`<span class="diff-miss">${escPlain(R[j])}</span>`; j++; wrong++; }
+    else { usr+=`<span class="diff-extra">${escPlain(U[i])}</span>`; i++; wrong++; }
+  }
+  return {refHtml:ref,userHtml:usr,wrong};
+}
+function selfFeedbackHtml(q){
+  const U=normChars(state.selfText), R=normChars(q.answer);
+  const empty=state.selfText.trim()==='';
+  let verdict='',cls='empty',userHtml='',refHtml='';
+  if(empty){
+    verdict='还没写答案，先默写后再点确认';
+    refHtml=escPlain(q.answer);
+  } else {
+    const d=lcsAlign(U,R);
+    refHtml=d.refHtml; userHtml=d.userHtml;
+    if(d.wrong===0){ cls='ok'; verdict='✅ 完全正确'; }
+    else { cls='bad'; verdict=`⚠️ 有 ${d.wrong} 处不一致，红色为漏写或写错`; }
+  }
+  return `
+    <div class="verdict ${cls}">${verdict}</div>
+    <div class="self-ans"><span class="lab">你的答案</span>${userHtml||'（空）'}</div>
+    <div class="self-ans"><span class="lab">参考答案</span>${refHtml}</div>
+    ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis, 'an')}</div>`:''}`;
+}
+function checkSelf(){
+  const q=current(); if(!q) return;
+  const ta=el('self-input');
+  state.selfText=ta?ta.value:'';
+  state.selfChecked=true;
+  renderQuizOne();
+}
+function rewriteSelf(){ state.selfText=''; state.selfChecked=false; renderQuizOne(); }
 function mark(stateName, ev){
   const q = current(); if(!q) return;
   progress[q.id] = {state:stateName, ts:Date.now()};
@@ -758,6 +838,7 @@ function mark(stateName, ev){
 function step(d){
   const n = state.list.length;
   state.idx = Math.min(Math.max(state.idx+d,0), n-1);
+  state.selfText=''; state.selfChecked=false;
   renderQuiz();
 }
 
