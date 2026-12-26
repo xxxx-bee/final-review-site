@@ -265,17 +265,40 @@ function examCountdown(iso){
 }
 
 const PROG_KEY = 'memorize_progress_v1';
-let progress = {};
-try{ progress = JSON.parse(localStorage.getItem(PROG_KEY) || '{}'); }catch(e){ progress = {}; }
-
+const PROG_BAK = 'memorize_progress_v1_bak';
 const PLAN_KEY = 'plan_progress_v1';
-let planDone = {};
-try{ planDone = JSON.parse(localStorage.getItem(PLAN_KEY) || '{}'); }catch(e){ planDone = {}; }
-
+const PLAN_BAK = 'plan_progress_v1_bak';
 const HL_KEY = 'memorize_highlights_v1';
-let highlights = {};
-try{ highlights = JSON.parse(localStorage.getItem(HL_KEY) || '{}'); }catch(e){ highlights = {}; }
-function saveHighlights(){ localStorage.setItem(HL_KEY, JSON.stringify(highlights)); }
+const HL_BAK = 'memorize_highlights_v1_bak';
+
+// 读取本地存储；若主记录为空而备份有值，自动从备份恢复（防止存储被清空/损坏导致进度丢失）
+function loadObj(key, bakKey){
+  let main = {}, bak = {};
+  try{ main = JSON.parse(localStorage.getItem(key) || '{}') || {}; }catch(e){ main = {}; }
+  try{ bak = JSON.parse(localStorage.getItem(bakKey) || '{}') || {}; }catch(e){ bak = {}; }
+  if((!main || typeof main!=='object') && bak) main = bak;
+  else if(main && typeof main==='object' && Object.keys(main).length===0 && bak && Object.keys(bak).length>0){
+    main = bak;
+    localStorage.setItem(key, JSON.stringify(bak));
+  }
+  return main;
+}
+let progress = loadObj(PROG_KEY, PROG_BAK);
+let planDone = loadObj(PLAN_KEY, PLAN_BAK);
+let highlights = loadObj(HL_KEY, HL_BAK);
+
+function saveProgress(){
+  localStorage.setItem(PROG_KEY, JSON.stringify(progress));
+  localStorage.setItem(PROG_BAK, JSON.stringify(progress));
+}
+function savePlan(){
+  localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
+  localStorage.setItem(PLAN_BAK, JSON.stringify(planDone));
+}
+function saveHighlights(){
+  localStorage.setItem(HL_KEY, JSON.stringify(highlights));
+  localStorage.setItem(HL_BAK, JSON.stringify(highlights));
+}
 
 const FILTER_KEY = 'memorize_filter_v1';
 let savedFilter = {};
@@ -285,10 +308,6 @@ function saveFilter(){
     subject:state.subject, chapter:state.chapter, courseOnly:state.courseOnly, mod:state.mod
   }));
 }
-
-const VALID_IDS = new Set(QUESTIONS.map(q=>q.id));
-Object.keys(progress).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete progress[id]; });
-Object.keys(highlights).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete highlights[id]; });
 
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -343,7 +362,6 @@ const state = {
   calDate:todayISO()
 };
 
-function saveProgress(){ localStorage.setItem(PROG_KEY, JSON.stringify(progress)); }
 function pstate(id){ return progress[id] ? progress[id].state : null; }
 
 /* ===== 答题点击特效 ===== */
@@ -416,7 +434,7 @@ function importProgress(ev){
       progress = Object.assign(progress, merged);
       if(parsed.plan && typeof parsed.plan==='object'){
         planDone = Object.assign(planDone, parsed.plan);
-        localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
+        savePlan();
       }
       if(parsed.highlights && typeof parsed.highlights==='object'){
         highlights = Object.assign(highlights, parsed.highlights);
@@ -932,7 +950,7 @@ function calMove(delta){
 function pickDay(iso){ state.calDate = iso; renderPlan(); }
 function togglePlan(i, checked){
   if(checked) planDone[i] = true; else delete planDone[i];
-  localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
+  savePlan();
   renderPlan();
 }
 
