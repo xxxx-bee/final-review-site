@@ -277,6 +277,10 @@ let highlights = {};
 try{ highlights = JSON.parse(localStorage.getItem(HL_KEY) || '{}'); }catch(e){ highlights = {}; }
 function saveHighlights(){ localStorage.setItem(HL_KEY, JSON.stringify(highlights)); }
 
+const VALID_IDS = new Set(QUESTIONS.map(q=>q.id));
+Object.keys(progress).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete progress[id]; });
+Object.keys(highlights).forEach(id=>{ if(!VALID_IDS.has(Number(id))) delete highlights[id]; });
+
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -427,7 +431,7 @@ function chaptersOf(subject){
 
 function applyFilters(){
   state.list = QUESTIONS.filter(q=>{
-    if(state.courseOnly && !q.course) return false;
+    if(state.mod==='all' && state.courseOnly && !q.course) return false;
     if(state.subject!=='all' && q.subject!==state.subject) return false;
     if(state.chapter!=='all' && q.chapter!==state.chapter) return false;
     const st = pstate(q.id);
@@ -480,6 +484,8 @@ function bindFilters(){
 
 function goMod(mod){
   state.mod = mod;
+  state.subject = 'all';
+  state.chapter = 'all';
   applyFilters();
   if(state.route==='home'){ location.hash = 'quiz'; }
   else{ route(); }
@@ -918,9 +924,8 @@ function togglePlan(i, checked){
 
 /* ===== 路由与统计 ===== */
 function updateTopStats(){
-  const vals = Object.values(progress);
-  const know = vals.filter(p=>p.state==='know').length;
-  const weak = vals.filter(p=>p.state==='weak').length;
+  const know = QUESTIONS.filter(q=>pstate(q.id)==='know').length;
+  const weak = QUESTIONS.filter(q=>pstate(q.id)==='weak').length;
   if(el('stat-know')) el('stat-know').textContent = know;
   if(el('stat-weak')) el('stat-weak').textContent = weak;
   if(el('stat-prac')) el('stat-prac').textContent = know+weak;
