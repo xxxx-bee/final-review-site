@@ -73,6 +73,7 @@ body{
 .btn.ok{background:var(--ok);color:#fff}
 .btn.soft{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:active{transform:scale(.95)}
 .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7}
 .note a{color:var(--teal)}
 
@@ -118,6 +119,29 @@ body{
 .big-a{font-size:15px;line-height:1.8}
 
 .empty{padding:40px 16px;text-align:center;color:var(--muted);font-size:14px}
+
+/* ===== 点击反馈特效 ===== */
+#fx-layer{position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden}
+.fx-p{position:absolute;border-radius:50%;animation:fx-burst .75s ease-out forwards}
+.fx-ring{position:absolute;width:70px;height:70px;border:2px solid;border-radius:50%;animation:fx-ring .6s ease-out forwards}
+.fx-badge{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:15px;padding:6px 14px;border-radius:999px;white-space:nowrap;box-shadow:var(--shadow);animation:fx-badge 1.05s ease-out forwards}
+.fx-badge.ok{background:var(--ok);color:#fff}
+.fx-badge.weak{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber)}
+@keyframes fx-burst{
+  0%{transform:translate(-50%,-50%) scale(1);opacity:1}
+  100%{transform:translate(calc(-50% + var(--tx)),calc(-50% + var(--ty))) scale(.2);opacity:0}
+}
+@keyframes fx-ring{
+  0%{transform:translate(-50%,-50%) scale(.3);opacity:.6}
+  100%{transform:translate(-50%,-50%) scale(2.2);opacity:0}
+}
+@keyframes fx-badge{
+  0%{transform:translate(-50%,-50%) scale(.5);opacity:0}
+  18%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}
+  32%{transform:translate(-50%,-50%) scale(1)}
+  75%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}
+}
 
 /* ===== 计划页 ===== */
 .plan-bar{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin:14px 0}
@@ -215,6 +239,46 @@ const state = {
 
 function saveProgress(){ localStorage.setItem(PROG_KEY, JSON.stringify(progress)); }
 function pstate(id){ return progress[id] ? progress[id].state : null; }
+
+/* ===== 答题点击特效 ===== */
+function fireFx(kind, originEl){
+  let x = window.innerWidth/2, y = window.innerHeight/2;
+  if(originEl && originEl.getBoundingClientRect){
+    const r = originEl.getBoundingClientRect();
+    x = r.left + r.width/2; y = r.top + r.height/2;
+  }
+  let layer = el('fx-layer');
+  if(!layer){ layer=document.createElement('div'); layer.id='fx-layer'; document.body.appendChild(layer); }
+  layer.innerHTML = '';
+  const palette = kind==='know'
+    ? ['#2E7D5B','#5AA986','#8FCBAF','#BFE3D2','#F2C14E']
+    : ['#D9792E','#E8A35E','#F2C14E','#9E3B33','#FBEBDD'];
+  const n = 24;
+  for(let i=0;i<n;i++){
+    const p = document.createElement('div');
+    p.className = 'fx-p';
+    const ang = (Math.PI*2*i)/n + Math.random()*.5;
+    const dist = 60 + Math.random()*70;
+    p.style.setProperty('--tx', Math.cos(ang)*dist+'px');
+    p.style.setProperty('--ty', Math.sin(ang)*dist+'px');
+    p.style.left = x+'px'; p.style.top = y+'px';
+    p.style.background = palette[i%palette.length];
+    const sz = 5 + Math.random()*6;
+    p.style.width = sz+'px'; p.style.height = sz+'px';
+    layer.appendChild(p);
+  }
+  const ring = document.createElement('div');
+  ring.className = 'fx-ring';
+  ring.style.left = x+'px'; ring.style.top = y+'px';
+  ring.style.borderColor = kind==='know' ? 'var(--ok)' : 'var(--amber)';
+  layer.appendChild(ring);
+  const badge = document.createElement('div');
+  badge.className = 'fx-badge '+(kind==='know'?'ok':'weak');
+  badge.style.left = x+'px'; badge.style.top = (y-22)+'px';
+  badge.textContent = kind==='know' ? '秒懂 ✓' : '不熟 · 待会再测';
+  layer.appendChild(badge);
+  setTimeout(()=>{ layer.innerHTML=''; }, 1100);
+}
 
 function exportProgress(){
   const data = {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone};
@@ -439,8 +503,8 @@ function renderQuizOne(){
         <div class="ans-line">参考答案：<b>${q.answer||'—'}</b></div>
         ${q.analysis?`<div class="analysis">${q.analysis}</div>`:''}
         <div class="action-row">
-          <button class="btn amber" onclick="mark('weak')">不熟 · 待会再测</button>
-          <button class="btn ok" onclick="mark('know')">秒懂 · 直接秒了</button>
+          <button class="btn amber" onclick="mark('weak', event)">不熟 · 待会再测</button>
+          <button class="btn ok" onclick="mark('know', event)">秒懂 · 直接秒了</button>
           <span class="spacer"></span>
           <button class="btn soft" onclick="step(1)">下一题</button>
         </div>
@@ -480,10 +544,11 @@ function revealAns(){
   state.revealed = true;
   el('fb').classList.add('show');
 }
-function mark(stateName){
+function mark(stateName, ev){
   const q = current(); if(!q) return;
   progress[q.id] = {state:stateName, ts:Date.now()};
   saveProgress(); updateTopStats();
+  fireFx(stateName, ev && ev.currentTarget);
 }
 function step(d){
   const n = state.list.length;
@@ -529,17 +594,18 @@ function renderCardOne(){
     </div>
     <div class="action-row">
       <button class="btn soft" onclick="stepCard(-1)">上一张</button>
-      <button class="btn amber" onclick="markCard('weak')">不熟 · 待会再测</button>
-      <button class="btn ok" onclick="markCard('know')">秒懂 · 直接秒了</button>
+      <button class="btn amber" onclick="markCard('weak', event)">不熟 · 待会再测</button>
+      <button class="btn ok" onclick="markCard('know', event)">秒懂 · 直接秒了</button>
       <span class="spacer"></span>
       <button class="btn soft" onclick="stepCard(1)">下一张</button>
     </div>`;
 }
 function flipCard(){ state.revealed = !state.revealed; renderCardOne(); }
-function markCard(s){
+function markCard(s, ev){
   const q = current(); if(!q) return;
   progress[q.id] = {state:s, ts:Date.now()};
   saveProgress(); updateTopStats();
+  fireFx(s, ev && ev.currentTarget);
 }
 function stepCard(d){
   const n = state.list.length;
