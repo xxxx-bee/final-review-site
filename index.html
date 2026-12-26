@@ -898,6 +898,8 @@ function markCard(s, ev){
 function stepCard(d){
   const n = state.list.length;
   state.idx = Math.min(Math.max(state.idx+d,0), n-1);
+  state.picked = null;
+  state.revealed = false;
   renderCards();
 }
 
