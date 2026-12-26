@@ -999,15 +999,29 @@ function openQuestion(subj, chap, qid){
   if(i>=0) state.idx=i;
   location.hash='quiz';
 }
+function mistakesBar(){
+  const subs=['all','管理学','思道法','高数'];
+  const chapters=chaptersOf(state.subject);
+  return `<div class="filters">
+    <select id="filter-subject">
+      ${subs.map(s=>`<option value="${s}" ${state.subject===s?'selected':''}>${s==='all'?'全部科目':s}</option>`).join('')}
+    </select>
+    <select id="filter-chapter">
+      <option value="all">全部章节</option>
+      ${chapters.map(c=>`<option value="${c}" ${state.chapter===c?'selected':''}>${c}</option>`).join('')}
+    </select>
+  </div>`;
+}
 function renderMistakes(){
-  const weak = QUESTIONS.filter(q=>pstate(q.id)==='weak');
+  const weakAll = QUESTIONS.filter(q=>pstate(q.id)==='weak');
+  const weak = weakAll.filter(q=>(state.subject==='all'||q.subject===state.subject) && (state.chapter==='all'||q.chapter===state.chapter));
   const order = ['管理学','思道法','高数'];
   const groups = {};
   weak.forEach(q=>{ (groups[q.subject]=groups[q.subject]||[]).push(q); });
   const subjKeys = Object.keys(groups).sort((a,b)=>order.indexOf(a)-order.indexOf(b));
-  let html = `<div class="mist-summary">共收录 <b>${weak.length}</b> 道标记「不熟」的题，按科目、章节归类；点题目直接进入刷题。</div>`;
+  let html = `${mistakesBar()}<div class="mist-summary">共收录 <b>${weak.length}</b> 道标记「不熟」的题，按科目、章节归类；点题目直接进入刷题。</div>`;
   if(!weak.length){
-    html += '<div class="empty">暂无错题，标记「不熟」的题会自动收录到这里。</div>';
+    html += '<div class="empty">当前筛选下暂无错题，标记「不熟」的题会自动收录到这里。</div>';
   }
   subjKeys.forEach(sub=>{
     const qs = groups[sub];
@@ -1028,6 +1042,7 @@ function renderMistakes(){
     </section>`;
   });
   el('view').innerHTML = html;
+  bindFilters(); renderFilters();
 }
 
 /* ===== 计划页（日历） ===== */
