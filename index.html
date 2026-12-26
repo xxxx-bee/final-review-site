@@ -280,17 +280,33 @@ function saveHighlights(){ localStorage.setItem(HL_KEY, JSON.stringify(highlight
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function richText(qid, text){
+function normH(h){ return typeof h==='string' ? {text:h, field:'a', n:0} : h; }
+function richText(qid, text, field){
   if(text==null || text==='') return '—';
   let t = esc(text);
   t = t.replace(/(①|②|③|④|⑤|⑥|⑦|⑧|⑨|⑩|⑪|⑫|⑬|⑭|⑮)/g, (m, g1, off)=> off>0 ? `<br>${g1}` : g1);
   t = t.replace(/\r?\n/g, '<br>');
-  (highlights[qid]||[]).forEach(hl=>{
-    if(!hl) return;
-    const safe = esc(hl);
-    t = t.split(safe).join(`<mark class="hl" onclick="unmarkThis(this,event)">${safe}</mark>`);
+  const ranges = [];
+  (highlights[qid]||[]).map(normH).filter(h=>h.field===field).forEach(h=>{
+    const sub = esc(h.text);
+    let idx=-1, from=0;
+    for(let k=0;k<=(h.n||0);k++){
+      idx=t.indexOf(sub, from);
+      if(idx<0) break;
+      from=idx+sub.length;
+    }
+    if(idx>=0) ranges.push({start:idx, end:idx+sub.length, sub, field:h.field, n:h.n||0});
   });
-  return t;
+  ranges.sort((a,b)=>a.start-b.start);
+  let out='', last=0;
+  ranges.forEach(r=>{
+    if(r.start<last) return;
+    out+=t.slice(last,r.start);
+    out+=`<mark class="hl" data-field="${r.field}" data-n="${r.n}" onclick="unmarkThis(this,event)">${r.sub}</mark>`;
+    last=r.end;
+  });
+  out+=t.slice(last);
+  return out;
 }
 
 const state = {
@@ -623,11 +639,11 @@ function renderQuizOne(){
         <span class="badge">${q.chapter}</span>
         <span class="badge red">${q.subject}</span>
       </div>
-      <div class="q-stem serif">${richText(q.id, q.q)}</div>
+      <div class="q-stem serif">${richText(q.id, q.q, 'q')}</div>
       ${optsHtml}
       <div class="feedback" id="fb">
-        <div class="ans-line">参考答案：<b>${richText(q.id, q.answer)}</b></div>
-        ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis)}</div>`:''}
+        <div class="ans-line">参考答案：<b>${richText(q.id, q.answer, 'a')}</b></div>
+        ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis, 'an')}</div>`:''}
         <div class="action-row">
           <button class="btn amber" onclick="mark('weak', event)">不熟 · 待会再测</button>
           <button class="btn ok" onclick="mark('know', event)">秒懂 · 直接秒了</button>
@@ -711,12 +727,12 @@ function renderCardOne(){
             <span class="badge teal">${esc(q.chapter)}</span>
             <span class="badge red">${esc(q.subject)}</span>
           </div>
-          <div class="big-q serif">${richText(q.id, q.q)}</div>
+          <div class="big-q serif">${richText(q.id, q.q, 'q')}</div>
           <div class="flip-hint">${state.pen?'框选文字高亮；再框一次或点高亮处取消':'点击查看答案'}</div>
         </div>
         <div class="flip-face flip-back">
-          <div class="big-a">${richText(q.id, q.answer)}</div>
-          ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis)}</div>`:''}
+          <div class="big-a">${richText(q.id, q.answer, 'a')}</div>
+          ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis, 'an')}</div>`:''}
           <div class="flip-hint">${state.pen?'框选文字高亮；再框一次或点高亮处取消':'点击返回题目'}</div>
         </div>
       </div>
@@ -732,16 +748,51 @@ function renderCardOne(){
 }
 function flipCard(){ if(state.pen) return; state.revealed = !state.revealed; renderCardOne(); }
 function togglePen(){ state.pen = !state.pen; renderCardOne(); }
+function textPlainOffset(root, node, offset){
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let off = 0;
+  while(walker.nextNode()){
+    const t = walker.currentNode;
+    if(t===node) return off+offset;
+    off += (t.textContent||'').length;
+  }
+  return offset;
+}
+function nthOccurrence(src, snippet, off){
+  let n=0, idx=src.indexOf(snippet);
+  while(idx>=0){
+    if(idx>off) break;
+    n++;
+    idx=src.indexOf(snippet, idx+snippet.length);
+  }
+  return Math.max(0, n-1);
+}
 function onPenUp(ev){
   if(!state.pen) return;
   const sel = window.getSelection();
   const txt = sel ? sel.toString().trim() : '';
   if(!txt) return;
   const q = current(); if(!q) return;
+  const anchor = sel.anchorNode;
+  const el = anchor && anchor.parentElement;
+  let field = 'a';
+  if(el && el.closest('.big-q')) field = 'q';
+  else if(el && el.closest('.analysis')) field = 'an';
+  const rootEl = el ? el.closest('.big-q,.big-a,.analysis') : null;
+  const src = field==='q' ? q.q : field==='an' ? q.analysis : q.answer;
+  let n = 0;
+  if(rootEl && anchor){
+    const off = textPlainOffset(rootEl, anchor, sel.anchorOffset);
+    n = nthOccurrence(src||'', txt, off);
+  }
   if(!highlights[q.id]) highlights[q.id] = [];
-  const i = highlights[q.id].indexOf(txt);
-  if(i>=0) highlights[q.id].splice(i,1); else highlights[q.id].push(txt);
-  if(!highlights[q.id].length) delete highlights[q.id];
+  const arr = highlights[q.id];
+  const exist = arr.findIndex(h=>{
+    const hh = normH(h);
+    return hh.text===txt && hh.field===field && hh.n===n;
+  });
+  if(exist>=0) arr.splice(exist,1); else arr.push({text:txt, field, n});
+  if(!arr.length) delete highlights[q.id];
   saveHighlights();
   sel.removeAllRanges();
   renderCardOne();
@@ -751,7 +802,12 @@ function unmarkThis(el, ev){
   ev.stopPropagation();
   const q = current(); if(!q) return;
   const txt = el.textContent.trim();
-  highlights[q.id] = (highlights[q.id]||[]).filter(h=>h!==txt);
+  const f = el.dataset.field || 'a';
+  const n = parseInt(el.dataset.n||'0', 10);
+  highlights[q.id] = (highlights[q.id]||[]).filter(h=>{
+    const hh = normH(h);
+    return !(hh.text===txt && hh.field===f && hh.n===n);
+  });
   if(!highlights[q.id].length) delete highlights[q.id];
   saveHighlights(); renderCardOne();
 }
