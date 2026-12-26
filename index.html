@@ -81,6 +81,19 @@ body{
 .ch-count{font-size:11px;color:var(--muted);flex:0 0 92px;text-align:right}
 .ch-actions{display:flex;gap:6px;flex:0 0 78px;justify-content:flex-end}
 
+/* ===== 错题集 ===== */
+.mist-group{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+.mist-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.mist-head h3{font-size:16px}
+.mist-head .cnt{font-size:12px;color:var(--muted)}
+.mist-list{display:flex;flex-direction:column;gap:8px}
+.mist-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;background:var(--card)}
+.mist-item:hover{border-color:var(--teal)}
+.mist-item .badge{flex:0 0 auto;margin-top:2px}
+.mist-item .mist-q{flex:1;min-width:0;font-size:13px;line-height:1.6}
+.mist-item .mist-ch{font-size:11px;color:var(--muted);margin-top:2px}
+.mist-summary{font-size:13px;color:var(--muted);margin:10px 0}
+
 /* ===== 日历 ===== */
 .cal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
 .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
@@ -251,6 +264,7 @@ mark.hl{background:#FFE27A;color:#22262A;border-radius:3px;padding:0 2px}
     <button data-route="home" id="tab-home">首页</button>
     <button data-route="quiz" id="tab-quiz">刷题</button>
     <button data-route="cards" id="tab-cards">背诵</button>
+    <button data-route="mistakes" id="tab-mistakes">错题集</button>
     <button data-route="plan" id="tab-plan">计划</button>
   </div>
 </nav>
@@ -741,6 +755,7 @@ function renderQuizOne(){
           <button class="btn ok" onclick="mark('know', event)">秒懂 · 直接秒了</button>
           <span class="spacer"></span>
           <button class="btn soft ${state.pen?'pen-on':''}" onclick="togglePen()">${state.pen?'✏️ 高亮中':'✏️ 高亮笔'}</button>
+          <button class="btn soft" onclick="step(-1)">上一题</button>
           <button class="btn soft" onclick="step(1)">下一题</button>
         </div>
       </div>
@@ -972,6 +987,49 @@ function stepCard(d){
   renderCards();
 }
 
+/* ===== 错题集 ===== */
+function shorten(s){
+  const t = String(s||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+  return t.length>42 ? esc(t.slice(0,42)+'…') : esc(t);
+}
+function openQuestion(subj, chap, qid){
+  state.subject=subj; state.chapter=chap; state.mod='all';
+  applyFilters();
+  const i = state.list.findIndex(q=>q.id===qid);
+  if(i>=0) state.idx=i;
+  location.hash='quiz';
+}
+function renderMistakes(){
+  const weak = QUESTIONS.filter(q=>pstate(q.id)==='weak');
+  const order = ['管理学','思道法','高数'];
+  const groups = {};
+  weak.forEach(q=>{ (groups[q.subject]=groups[q.subject]||[]).push(q); });
+  const subjKeys = Object.keys(groups).sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+  let html = `<div class="mist-summary">共收录 <b>${weak.length}</b> 道标记「不熟」的题，按科目、章节归类；点题目直接进入刷题。</div>`;
+  if(!weak.length){
+    html += '<div class="empty">暂无错题，标记「不熟」的题会自动收录到这里。</div>';
+  }
+  subjKeys.forEach(sub=>{
+    const qs = groups[sub];
+    const byCh = {};
+    qs.forEach(q=>{ (byCh[q.chapter]=byCh[q.chapter]||[]).push(q); });
+    const chs = Object.keys(byCh).sort((a,b)=>chapOrder(a)-chapOrder(b));
+    const rows = chs.map(ch=>{
+      const arr = byCh[ch];
+      return '<div class="mist-list">' + arr.map(q=>`
+        <div class="mist-item" onclick="openQuestion('${sub}','${esc(q.chapter)}',${q.id})">
+          <span class="badge teal">${typeLabel(q.type)}</span>
+          <div class="mist-q">${shorten(q.q)}<div class="mist-ch">${esc(q.chapter)}</div></div>
+        </div>`).join('') + '</div>';
+    }).join('');
+    html += `<section class="mist-group">
+      <div class="mist-head"><h3 class="serif">${esc(sub)}</h3><span class="cnt">${qs.length} 题</span></div>
+      ${rows}
+    </section>`;
+  });
+  el('view').innerHTML = html;
+}
+
 /* ===== 计划页（日历） ===== */
 function isoDate(y,m,d){ return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
 function todayISO(){ const n=new Date(); return isoDate(n.getFullYear(),n.getMonth(),n.getDate()); }
@@ -1078,9 +1136,10 @@ function updateTopStats(){
 
 function route(){
   const r = state.route;
-  ['home','quiz','cards','plan'].forEach(x=>el('tab-'+x).classList.toggle('active', x===r));
+  ['home','quiz','cards','mistakes','plan'].forEach(x=>el('tab-'+x).classList.toggle('active', x===r));
   if(r==='home') renderHome();
   else if(r==='quiz') renderQuiz();
+  else if(r==='mistakes') renderMistakes();
   else if(r==='plan') renderPlan();
   else renderCards();
   updateTopStats();
