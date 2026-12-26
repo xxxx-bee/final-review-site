@@ -103,6 +103,9 @@ body{
 .ans-line{font-size:14px}
 .ans-line b{color:var(--ok)}
 .analysis{font-size:13px;color:var(--muted);background:var(--paper);border-radius:10px;padding:10px 12px}
+mark.hl{background:#FFE27A;color:#22262A;border-radius:3px;padding:0 2px}
+.flip-back mark.hl{background:#FFE27A;color:var(--teal)}
+.btn.pen-on{background:var(--amber);color:#fff}
 .action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .action-row .spacer{flex:1}
 
@@ -110,6 +113,7 @@ body{
 .flip-zone{perspective:1200px;margin:14px 0}
 .flip-card{position:relative;width:100%;min-height:340px;transition:transform .45s;transform-style:preserve-3d;cursor:pointer}
 .flip-card.flipped{transform:rotateY(180deg)}
+.flip-card.pen-on{cursor:text}
 .flip-face{position:absolute;inset:0;backface-visibility:hidden;border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .flip-front{background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);justify-content:center}
 .flip-back{background:var(--teal);color:#fff;transform:rotateY(180deg);justify-content:flex-start}
@@ -226,6 +230,27 @@ const PLAN_KEY = 'plan_progress_v1';
 let planDone = {};
 try{ planDone = JSON.parse(localStorage.getItem(PLAN_KEY) || '{}'); }catch(e){ planDone = {}; }
 
+const HL_KEY = 'memorize_highlights_v1';
+let highlights = {};
+try{ highlights = JSON.parse(localStorage.getItem(HL_KEY) || '{}'); }catch(e){ highlights = {}; }
+function saveHighlights(){ localStorage.setItem(HL_KEY, JSON.stringify(highlights)); }
+
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function richText(qid, text){
+  if(text==null || text==='') return '—';
+  let t = esc(text);
+  t = t.replace(/(①|②|③|④|⑤|⑥|⑦|⑧|⑨|⑩|⑪|⑫|⑬|⑭|⑮)/g, (m, g1, off)=> off>0 ? `<br>${g1}` : g1);
+  t = t.replace(/\r?\n/g, '<br>');
+  (highlights[qid]||[]).forEach(hl=>{
+    if(!hl) return;
+    const safe = esc(hl);
+    t = t.split(safe).join(`<mark class="hl">${safe}</mark>`);
+  });
+  return t;
+}
+
 const state = {
   route:'home',
   subject:'all',
@@ -235,7 +260,8 @@ const state = {
   list:[],
   idx:0,
   picked:null,
-  revealed:false
+  revealed:false,
+  pen:false
 };
 
 function saveProgress(){ localStorage.setItem(PROG_KEY, JSON.stringify(progress)); }
@@ -282,7 +308,7 @@ function fireFx(kind, originEl){
 }
 
 function exportProgress(){
-  const data = {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone};
+  const data = {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone, highlights};
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -312,6 +338,10 @@ function importProgress(ev){
       if(parsed.plan && typeof parsed.plan==='object'){
         planDone = Object.assign(planDone, parsed.plan);
         localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
+      }
+      if(parsed.highlights && typeof parsed.highlights==='object'){
+        highlights = Object.assign(highlights, parsed.highlights);
+        saveHighlights();
       }
       saveProgress(); updateTopStats(); route();
       alert(`已导入 ${Object.keys(merged).length} 条刷题进度（与本机已有进度合并）`);
@@ -480,8 +510,8 @@ function renderQuizOne(){
   let optsHtml = '';
   if(q.type==='choice'){
     optsHtml = `<div class="opts">` + q.options.map(o=>`
-      <button class="opt" data-k="${o.k}" onclick="pickOpt('${o.k}')">
-        <span class="k">${o.k}</span><span>${o.t}</span>
+      <button class="opt" data-k="${esc(o.k)}" onclick="pickOpt('${o.k}')">
+        <span class="k">${esc(o.k)}</span><span>${esc(o.t)}</span>
       </button>`).join('') + `</div>`;
   } else if(q.type==='judge'){
     optsHtml = `<div class="opts judge">
@@ -499,11 +529,11 @@ function renderQuizOne(){
         <span class="badge">${q.chapter}</span>
         <span class="badge red">${q.subject}</span>
       </div>
-      <div class="q-stem serif">${q.q}</div>
+      <div class="q-stem serif">${richText(q.id, q.q)}</div>
       ${optsHtml}
       <div class="feedback" id="fb">
-        <div class="ans-line">参考答案：<b>${q.answer||'—'}</b></div>
-        ${q.analysis?`<div class="analysis">${q.analysis}</div>`:''}
+        <div class="ans-line">参考答案：<b>${richText(q.id, q.answer)}</b></div>
+        ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis)}</div>`:''}
         <div class="action-row">
           <button class="btn amber" onclick="mark('weak', event)">不熟 · 待会再测</button>
           <button class="btn ok" onclick="mark('know', event)">秒懂 · 直接秒了</button>
@@ -579,33 +609,54 @@ function renderCardOne(){
   const box = el('cards-body');
   const q = current();
   if(!q){ box.innerHTML='<div class="empty">当前筛选下没有卡片</div>'; return; }
+  const hls = highlights[q.id] || [];
   box.innerHTML = `
     <div class="flip-zone">
-      <div class="flip-card ${state.revealed?'flipped':''}" id="flip" onclick="flipCard()">
+      <div class="flip-card ${state.revealed?'flipped':''} ${state.pen?'pen-on':''}" id="flip" onclick="flipCard()" onmouseup="onPenUp(event)">
         <div class="flip-face flip-front">
           <div class="q-head">
-            <span class="badge teal">${q.chapter}</span>
-            <span class="badge red">${q.subject}</span>
+            <span class="badge teal">${esc(q.chapter)}</span>
+            <span class="badge red">${esc(q.subject)}</span>
           </div>
-          <div class="big-q serif">${q.q}</div>
-          <div class="flip-hint">点击查看答案</div>
+          <div class="big-q serif">${richText(q.id, q.q)}</div>
+          <div class="flip-hint">${state.pen?'按住拖动框选文字即可高亮':'点击查看答案'}</div>
         </div>
         <div class="flip-face flip-back">
-          <div class="big-a">${q.answer||'—'}</div>
-          ${q.analysis?`<div class="analysis">${q.analysis}</div>`:''}
-          <div class="flip-hint">点击返回题目</div>
+          <div class="big-a">${richText(q.id, q.answer)}</div>
+          ${q.analysis?`<div class="analysis">${richText(q.id, q.analysis)}</div>`:''}
+          <div class="flip-hint">${state.pen?'按住拖动框选文字即可高亮':'点击返回题目'}</div>
         </div>
       </div>
     </div>
     <div class="action-row">
       <button class="btn soft" onclick="stepCard(-1)">上一张</button>
+      <button class="btn soft ${state.pen?'pen-on':''}" onclick="togglePen()">${state.pen?'✏️ 高亮中':'✏️ 高亮笔'}</button>
+      ${hls.length?`<button class="btn soft" onclick="clearHighlights()">清除高亮</button>`:''}
       <button class="btn amber" onclick="markCard('weak', event)">不熟 · 待会再测</button>
       <button class="btn ok" onclick="markCard('know', event)">秒懂 · 直接秒了</button>
       <span class="spacer"></span>
       <button class="btn soft" onclick="stepCard(1)">下一张</button>
     </div>`;
 }
-function flipCard(){ state.revealed = !state.revealed; renderCardOne(); }
+function flipCard(){ if(state.pen) return; state.revealed = !state.revealed; renderCardOne(); }
+function togglePen(){ state.pen = !state.pen; renderCardOne(); }
+function onPenUp(ev){
+  if(!state.pen) return;
+  const sel = window.getSelection();
+  const txt = sel ? sel.toString().trim() : '';
+  if(!txt) return;
+  const q = current(); if(!q) return;
+  if(!highlights[q.id]) highlights[q.id] = [];
+  if(!highlights[q.id].includes(txt)) highlights[q.id].push(txt);
+  saveHighlights();
+  sel.removeAllRanges();
+  renderCardOne();
+}
+function clearHighlights(){
+  const q = current(); if(!q) return;
+  delete highlights[q.id];
+  saveHighlights(); renderCardOne();
+}
 function markCard(s, ev){
   const q = current(); if(!q) return;
   progress[q.id] = {state:s, ts:Date.now()};
