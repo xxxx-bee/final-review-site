@@ -290,24 +290,18 @@ let highlights = loadObj(HL_KEY, HL_BAK);
 function saveProgress(){
   localStorage.setItem(PROG_KEY, JSON.stringify(progress));
   localStorage.setItem(PROG_BAK, JSON.stringify(progress));
-  scheduleAutoBackup();
 }
 function savePlan(){
   localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
   localStorage.setItem(PLAN_BAK, JSON.stringify(planDone));
-  scheduleAutoBackup();
 }
 function saveHighlights(){
   localStorage.setItem(HL_KEY, JSON.stringify(highlights));
   localStorage.setItem(HL_BAK, JSON.stringify(highlights));
-  scheduleAutoBackup();
 }
 
-/* ===== 自动备份：本地双份镜像 + 自动下载备份文件 ===== */
+/* ===== 备份：本地双份镜像；备份文件由「导出进度」手动生成 ===== */
 const META_KEY = 'memorize_backup_meta_v1';
-const AUTO_BAK_FILE = '复习进度-自动备份.json';
-let autoTimer = null;
-let lastAuto = 0;
 function snapshotData(){
   return {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone, highlights};
 }
@@ -326,23 +320,12 @@ function recordBackupMeta(){
 function readBackupMeta(){
   try{ return JSON.parse(localStorage.getItem(META_KEY) || '{}'); }catch(e){ return {}; }
 }
-function doAutoBackup(force){
-  const now = Date.now();
-  if(!force && now-lastAuto < 60000) return; // 两次自动下载至少间隔 1 分钟，避免生成一堆文件
-  lastAuto = now;
-  downloadFile(AUTO_BAK_FILE, snapshotData());
-  recordBackupMeta();
-}
-function scheduleAutoBackup(){
-  clearTimeout(autoTimer);
-  autoTimer = setTimeout(()=>doAutoBackup(false), 5000);
-}
 function lastBackupText(){
   const meta = readBackupMeta();
-  if(!meta.lastAt) return '尚未自动备份';
+  if(!meta.lastAt) return '尚未导出备份';
   const d = new Date(meta.lastAt);
   const pad = n=>String(n).padStart(2,'0');
-  return `上次自动备份 ${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `上次导出备份 ${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const FILTER_KEY = 'memorize_filter_v1';
@@ -590,7 +573,7 @@ function renderHome(){
       ${subjCardHtml('管理学','管理学B', mg)}
       ${subjCardHtml('思道法','思想道德与法治', sz)}
     </section>
-    <div class="note">🛟 已开启自动备份：每次标记、勾选计划后会自动存一份 JSON 到下载目录（${lastBackupText()}）；若浏览器数据被清空，点右上角「导入进度」选最近的备份文件即可恢复。刷题模式先自己作答再对答案；背诵模式点卡片翻面核对。</div>`;
+    <div class="note">🛟 进度在浏览器内有双份镜像；稳妥起见，每隔一段时间点右上角「导出进度」存一份 JSON 到下载目录（${lastBackupText()}），若数据被清空可用「导入进度」选最近的备份恢复。刷题模式先自己作答再对答案；背诵模式点卡片翻面核对。</div>`;
   bindFilters(); renderFilters();
 }
 
@@ -1028,9 +1011,6 @@ document.querySelectorAll('.tabbar button').forEach(b=>{
 });
 
 window.addEventListener('hashchange', ()=>go(location.hash));
-// 页面切到后台或关闭前，强制落一份备份文件
-document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') doAutoBackup(true); });
-window.addEventListener('beforeunload', ()=>doAutoBackup(true));
 go(location.hash.replace('#','')||'home');
 updateTopStats();
 </script>
