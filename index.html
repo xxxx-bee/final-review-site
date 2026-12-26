@@ -181,7 +181,7 @@ body{
       <div class="sub">管理学B · 思想道德与法治</div>
     </div>
     <div class="top-stats">
-      <span class="stat-chip" onclick="goMod('all')">全部 <b id="stat-total">0</b></span>
+      <span class="stat-chip" onclick="goMod('all')">未刷 <b id="stat-total">0</b></span>
       <span class="stat-chip" onclick="goMod('practiced')">已刷 <b id="stat-prac">0</b></span>
       <span class="stat-chip know" onclick="goMod('know')">秒懂 <b id="stat-know">0</b></span>
       <span class="stat-chip weak" onclick="goMod('weak')">不熟 <b id="stat-weak">0</b></span>
@@ -339,6 +339,7 @@ function applyFilters(){
     if(state.subject!=='all' && q.subject!==state.subject) return false;
     if(state.chapter!=='all' && q.chapter!==state.chapter) return false;
     const st = pstate(q.id);
+    if(state.mod==='all' && st) return false;
     if(state.mod==='practiced' && !st) return false;
     if(state.mod==='know' && st!=='know') return false;
     if(state.mod==='weak' && st!=='weak') return false;
@@ -361,7 +362,7 @@ function renderFilters(){
 
 function filtersBar(){
   const subs = ['all','管理学','思道法'];
-  const mods = [['all','全部题目'],['practiced','已刷'],['know','秒懂'],['weak','不熟']];
+  const mods = [['all','未刷新题'],['practiced','已刷'],['know','秒懂'],['weak','不熟']];
   return `<div class="filters">
     <select id="filter-subject">
       ${subs.map(s=>`<option value="${s}" ${state.subject===s?'selected':''}>${s==='all'?'全部科目':s}</option>`).join('')}
@@ -396,10 +397,10 @@ function goMod(mod){
 function renderHome(){
   applyFilters();
   const subjCount = (sub)=>{
-    const list = state.list.filter(q=>sub==='all'||q.subject===sub);
+    const list = QUESTIONS.filter(q=>(state.courseOnly? q.course:true) && (sub==='all'||q.subject===sub));
     const know = list.filter(q=>pstate(q.id)==='know').length;
     const weak = list.filter(q=>pstate(q.id)==='weak').length;
-    return {total:list.length, know, weak, prac:know+weak};
+    return {total:list.length, know, weak, prac:know+weak, left:list.length-know-weak};
   };
   const mg = subjCount('管理学');
   const sz = subjCount('思道法');
@@ -421,7 +422,7 @@ function renderHome(){
       <div class="subj-card">
         <h3 class="serif">管理学B</h3>
         <div class="meta">
-          <span>题量 <b>${mg.total}</b> · 已刷 <b>${mg.prac}</b></span>
+          <span>未刷 <b>${mg.left}</b> · 已刷 <b>${mg.prac}</b></span>
           <span>秒懂 <b>${mg.know}</b> · 不熟 <b>${mg.weak}</b></span>
         </div>
         <div class="subj-actions">
@@ -432,7 +433,7 @@ function renderHome(){
       <div class="subj-card">
         <h3 class="serif">思道法</h3>
         <div class="meta">
-          <span>题量 <b>${sz.total}</b> · 已刷 <b>${sz.prac}</b></span>
+          <span>未刷 <b>${sz.left}</b> · 已刷 <b>${sz.prac}</b></span>
           <span>秒懂 <b>${sz.know}</b> · 不熟 <b>${sz.weak}</b></span>
         </div>
         <div class="subj-actions">
@@ -552,6 +553,7 @@ function mark(stateName, ev){
   progress[q.id] = {state:stateName, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(stateName, ev && ev.currentTarget);
+  if(state.mod==='all') setTimeout(()=>step(1), 350);
 }
 function step(d){
   const n = state.list.length;
@@ -609,6 +611,7 @@ function markCard(s, ev){
   progress[q.id] = {state:s, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(s, ev && ev.currentTarget);
+  if(state.mod==='all') setTimeout(()=>stepCard(1), 350);
 }
 function stepCard(d){
   const n = state.list.length;
@@ -660,7 +663,7 @@ function updateTopStats(){
   if(el('stat-know')) el('stat-know').textContent = know;
   if(el('stat-weak')) el('stat-weak').textContent = weak;
   if(el('stat-prac')) el('stat-prac').textContent = know+weak;
-  if(el('stat-total')) el('stat-total').textContent = QUESTIONS.length;
+  if(el('stat-total')) el('stat-total').textContent = QUESTIONS.length - know - weak;
 }
 
 function route(){
