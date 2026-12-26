@@ -67,6 +67,14 @@ body{
 .subj-card .meta{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
 .subj-card .meta b{color:var(--ink)}
 .subj-actions{display:flex;gap:8px;margin-top:auto}
+.catalog{display:flex;flex-direction:column}
+.catalog-subj{font-weight:700;color:var(--teal);margin:10px 0 6px;font-size:14px}
+.catalog-row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px dashed var(--line);cursor:pointer;border-radius:8px}
+.catalog-row:hover{background:var(--paper)}
+.c-name{flex:1;font-size:13px}
+.c-count{font-size:12px;color:var(--muted);flex:0 0 120px;text-align:right}
+.c-actions{display:flex;align-items:center;gap:8px;flex:0 0 96px;justify-content:flex-end}
+.c-go{font-size:12px;color:var(--teal)}
 .btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;background:var(--teal);color:#fff}
 .btn.ghost{background:var(--teal-soft);color:var(--teal)}
 .btn.amber{background:var(--amber-soft);color:var(--amber)}
@@ -472,13 +480,52 @@ function renderHome(){
         </div>
       </div>
     </section>
+    ${catalogSection()}
     <div class="note">进度保存在本机浏览器，清除缓存会丢失；换手机/电脑时可用右上角「导出进度」存成文件，再在另一台设备「导入进度」。刷题模式先自己作答再对答案；背诵模式点卡片翻面核对。</div>`;
   bindFilters(); renderFilters();
+}
+
+function chapterKey(ch){
+  const m = String(ch).match(/第\s*(\d+)\s*章/);
+  if(m) return parseInt(m[1]);
+  if(ch==='绪论') return 0;
+  return 999;
+}
+function chapterRows(subject){
+  const map = {};
+  QUESTIONS.forEach(q=>{
+    if(subject!=='all' && q.subject!==subject) return;
+    if(!map[q.chapter]) map[q.chapter] = {n:0, in:0, out:0};
+    map[q.chapter].n++;
+    if(q.course) map[q.chapter].in++; else map[q.chapter].out++;
+  });
+  return Object.keys(map).map(ch=>({chapter:ch, n:map[ch].n, in:map[ch].in, out:map[ch].out}))
+    .sort((a,b)=>chapterKey(a.chapter)-chapterKey(b.chapter));
+}
+function catalogSection(){
+  const blocks = [['管理学','管理学B'],['思道法','思想道德与法治']].map(([sub,label])=>{
+    const rows = chapterRows(sub).map(r=>`
+      <div class="catalog-row" onclick="goChapter('${sub}','${esc(r.chapter)}','quiz')">
+        <span class="c-name">${esc(r.chapter)}</span>
+        <span class="c-count">${r.n} 题 · 课内 ${r.in}</span>
+        <span class="c-actions">
+          <button class="btn soft mini" onclick="event.stopPropagation();goChapter('${sub}','${esc(r.chapter)}','cards')">背诵</button>
+          <span class="c-go">刷题 →</span>
+        </span>
+      </div>`).join('');
+    return `<div class="catalog-subj">${label}</div><div class="catalog">${rows}</div>`;
+  }).join('');
+  return `<section class="exam-card"><h2 class="serif">题库目录（点击章节进入）</h2>${blocks}</section>`;
 }
 
 function goSubj(subj, mode){
   state.subject = subj; state.chapter='all'; applyFilters();
   location.hash = mode;
+}
+function goChapter(subject, chapter, mode){
+  state.subject = subject; state.chapter = chapter; state.mod = 'all';
+  applyFilters();
+  location.hash = mode || 'quiz';
 }
 
 /* ===== 刷题模式 ===== */
