@@ -290,14 +290,59 @@ let highlights = loadObj(HL_KEY, HL_BAK);
 function saveProgress(){
   localStorage.setItem(PROG_KEY, JSON.stringify(progress));
   localStorage.setItem(PROG_BAK, JSON.stringify(progress));
+  scheduleAutoBackup();
 }
 function savePlan(){
   localStorage.setItem(PLAN_KEY, JSON.stringify(planDone));
   localStorage.setItem(PLAN_BAK, JSON.stringify(planDone));
+  scheduleAutoBackup();
 }
 function saveHighlights(){
   localStorage.setItem(HL_KEY, JSON.stringify(highlights));
   localStorage.setItem(HL_BAK, JSON.stringify(highlights));
+  scheduleAutoBackup();
+}
+
+/* ===== 自动备份：本地双份镜像 + 自动下载备份文件 ===== */
+const META_KEY = 'memorize_backup_meta_v1';
+const AUTO_BAK_FILE = '复习进度-自动备份.json';
+let autoTimer = null;
+let lastAuto = 0;
+function snapshotData(){
+  return {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone, highlights};
+}
+function downloadFile(filename, data){
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 300);
+}
+function recordBackupMeta(){
+  try{ localStorage.setItem(META_KEY, JSON.stringify({lastAt:Date.now()})); }catch(e){}
+}
+function readBackupMeta(){
+  try{ return JSON.parse(localStorage.getItem(META_KEY) || '{}'); }catch(e){ return {}; }
+}
+function doAutoBackup(force){
+  const now = Date.now();
+  if(!force && now-lastAuto < 60000) return; // 两次自动下载至少间隔 1 分钟，避免生成一堆文件
+  lastAuto = now;
+  downloadFile(AUTO_BAK_FILE, snapshotData());
+  recordBackupMeta();
+}
+function scheduleAutoBackup(){
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(()=>doAutoBackup(false), 5000);
+}
+function lastBackupText(){
+  const meta = readBackupMeta();
+  if(!meta.lastAt) return '尚未自动备份';
+  const d = new Date(meta.lastAt);
+  const pad = n=>String(n).padStart(2,'0');
+  return `上次自动备份 ${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const FILTER_KEY = 'memorize_filter_v1';
@@ -405,14 +450,8 @@ function fireFx(kind, originEl){
 }
 
 function exportProgress(){
-  const data = {app:'memorize-site', version:1, exportedAt:new Date().toISOString(), progress, plan:planDone, highlights};
-  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `复习进度-${new Date().toISOString().slice(0,10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 300);
+  downloadFile(`复习进度-${new Date().toISOString().slice(0,10)}.json`, snapshotData());
+  recordBackupMeta();
 }
 
 function importProgress(ev){
@@ -440,7 +479,7 @@ function importProgress(ev){
         highlights = Object.assign(highlights, parsed.highlights);
         saveHighlights();
       }
-      saveProgress(); updateTopStats(); route();
+      saveProgress(); recordBackupMeta(); updateTopStats(); route();
       alert(`已导入 ${Object.keys(merged).length} 条刷题进度（与本机已有进度合并）`);
     }catch(e){
       alert('导入失败：不是有效的进度 JSON 文件');
@@ -551,7 +590,7 @@ function renderHome(){
       ${subjCardHtml('管理学','管理学B', mg)}
       ${subjCardHtml('思道法','思想道德与法治', sz)}
     </section>
-    <div class="note">进度保存在本机浏览器，清除缓存会丢失；换手机/电脑时可用右上角「导出进度」存成文件，再在另一台设备「导入进度」。刷题模式先自己作答再对答案；背诵模式点卡片翻面核对。</div>`;
+    <div class="note">🛟 已开启自动备份：每次标记、勾选计划后会自动存一份 JSON 到下载目录（${lastBackupText()}）；若浏览器数据被清空，点右上角「导入进度」选最近的备份文件即可恢复。刷题模式先自己作答再对答案；背诵模式点卡片翻面核对。</div>`;
   bindFilters(); renderFilters();
 }
 
@@ -987,6 +1026,9 @@ document.querySelectorAll('.tabbar button').forEach(b=>{
 });
 
 window.addEventListener('hashchange', ()=>go(location.hash));
+// 页面切到后台或关闭前，强制落一份备份文件
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') doAutoBackup(true); });
+window.addEventListener('beforeunload', ()=>doAutoBackup(true));
 go(location.hash.replace('#','')||'home');
 updateTopStats();
 </script>
