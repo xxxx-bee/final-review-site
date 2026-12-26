@@ -298,7 +298,9 @@ function richText(qid, text, field){
   if(text==null || text==='') return '—';
   let t = esc(text);
   t = t.replace(/(①|②|③|④|⑤|⑥|⑦|⑧|⑨|⑩|⑪|⑫|⑬|⑭|⑮)/g, (m, g1, off)=> off>0 ? `<br>${g1}` : g1);
+  t = t.replace(/；/g, '；<br>');
   t = t.replace(/\r?\n/g, '<br>');
+  t = t.replace(/(<br>\s*){2,}/g, '<br>');
   const ranges = [];
   (highlights[qid]||[]).map(normH).filter(h=>h.field===field).forEach(h=>{
     const sub = esc(h.text);
