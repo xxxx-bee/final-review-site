@@ -29,6 +29,11 @@ body{
 .brand .sub{font-size:12px;color:var(--muted)}
 .top-stats{display:flex;gap:10px;font-size:12px;color:var(--muted)}
 .top-stats b{color:var(--teal)}
+.stat-chip{cursor:pointer;padding:4px 10px;border-radius:999px;background:var(--paper);border:1px solid var(--line)}
+.stat-chip:hover{border-color:var(--teal)}
+.stat-chip b{color:var(--ink)}
+.stat-chip.know b{color:var(--ok)}
+.stat-chip.weak b{color:var(--amber)}
 .top-tools{display:flex;gap:6px;align-items:center}
 .btn.mini{padding:6px 10px;font-size:12px;border-radius:8px}
 
@@ -65,6 +70,7 @@ body{
 .btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;background:var(--teal);color:#fff}
 .btn.ghost{background:var(--teal-soft);color:var(--teal)}
 .btn.amber{background:var(--amber-soft);color:var(--amber)}
+.btn.ok{background:var(--ok);color:#fff}
 .btn.soft{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7}
@@ -150,8 +156,10 @@ body{
       <div class="sub">管理学B · 思想道德与法治</div>
     </div>
     <div class="top-stats">
-      <span>已掌握 <b id="stat-know">0</b></span>
-      <span>待巩固 <b id="stat-weak">0</b></span>
+      <span class="stat-chip" onclick="goMod('all')">全部 <b id="stat-total">0</b></span>
+      <span class="stat-chip" onclick="goMod('practiced')">已刷 <b id="stat-prac">0</b></span>
+      <span class="stat-chip know" onclick="goMod('know')">秒懂 <b id="stat-know">0</b></span>
+      <span class="stat-chip weak" onclick="goMod('weak')">不熟 <b id="stat-weak">0</b></span>
     </div>
     <div class="top-tools">
       <button class="btn soft mini" onclick="exportProgress()">导出进度</button>
@@ -198,6 +206,7 @@ const state = {
   subject:'all',
   chapter:'all',
   courseOnly:true,
+  mod:'all',
   list:[],
   idx:0,
   picked:null,
@@ -264,6 +273,10 @@ function applyFilters(){
     if(state.courseOnly && !q.course) return false;
     if(state.subject!=='all' && q.subject!==state.subject) return false;
     if(state.chapter!=='all' && q.chapter!==state.chapter) return false;
+    const st = pstate(q.id);
+    if(state.mod==='practiced' && !st) return false;
+    if(state.mod==='know' && st!=='know') return false;
+    if(state.mod==='weak' && st!=='weak') return false;
     return true;
   });
   state.idx = Math.min(state.idx, Math.max(state.list.length-1, 0));
@@ -283,9 +296,13 @@ function renderFilters(){
 
 function filtersBar(){
   const subs = ['all','管理学','思道法'];
+  const mods = [['all','全部题目'],['practiced','已刷'],['know','秒懂'],['weak','不熟']];
   return `<div class="filters">
     <select id="filter-subject">
       ${subs.map(s=>`<option value="${s}" ${state.subject===s?'selected':''}>${s==='all'?'全部科目':s}</option>`).join('')}
+    </select>
+    <select id="filter-mod">
+      ${mods.map(m=>`<option value="${m[0]}" ${state.mod===m[0]?'selected':''}>${m[1]}</option>`).join('')}
     </select>
     <select id="filter-chapter"></select>
     <label class="chk"><input type="checkbox" id="filter-course" ${state.courseOnly?'checked':''}> 仅课程范围</label>
@@ -295,10 +312,19 @@ function filtersBar(){
 function bindFilters(){
   const s = el('filter-subject');
   if(s){ s.onchange = ()=>{ state.subject=s.value; state.chapter='all'; applyFilters(); renderFilters(); route(); }; }
+  const m = el('filter-mod');
+  if(m){ m.onchange = ()=>{ state.mod=m.value; applyFilters(); route(); }; }
   const c = el('filter-chapter');
   if(c){ c.onchange = ()=>{ state.chapter=c.value; applyFilters(); route(); }; }
   const co = el('filter-course');
   if(co){ co.onchange = ()=>{ state.courseOnly=co.checked; applyFilters(); renderFilters(); route(); }; }
+}
+
+function goMod(mod){
+  state.mod = mod;
+  applyFilters();
+  if(state.route==='home'){ location.hash = 'quiz'; }
+  else{ route(); }
 }
 
 /* ===== 首页 ===== */
@@ -308,7 +334,7 @@ function renderHome(){
     const list = state.list.filter(q=>sub==='all'||q.subject===sub);
     const know = list.filter(q=>pstate(q.id)==='know').length;
     const weak = list.filter(q=>pstate(q.id)==='weak').length;
-    return {total:list.length, know, weak};
+    return {total:list.length, know, weak, prac:know+weak};
   };
   const mg = subjCount('管理学');
   const sz = subjCount('思道法');
@@ -330,8 +356,8 @@ function renderHome(){
       <div class="subj-card">
         <h3 class="serif">管理学B</h3>
         <div class="meta">
-          <span>题量 <b>${mg.total}</b></span>
-          <span>已掌握 <b>${mg.know}</b> · 待巩固 <b>${mg.weak}</b></span>
+          <span>题量 <b>${mg.total}</b> · 已刷 <b>${mg.prac}</b></span>
+          <span>秒懂 <b>${mg.know}</b> · 不熟 <b>${mg.weak}</b></span>
         </div>
         <div class="subj-actions">
           <button class="btn" onclick="goSubj('管理学','quiz')">去刷题</button>
@@ -341,8 +367,8 @@ function renderHome(){
       <div class="subj-card">
         <h3 class="serif">思道法</h3>
         <div class="meta">
-          <span>题量 <b>${sz.total}</b></span>
-          <span>已掌握 <b>${sz.know}</b> · 待巩固 <b>${sz.weak}</b></span>
+          <span>题量 <b>${sz.total}</b> · 已刷 <b>${sz.prac}</b></span>
+          <span>秒懂 <b>${sz.know}</b> · 不熟 <b>${sz.weak}</b></span>
         </div>
         <div class="subj-actions">
           <button class="btn" onclick="goSubj('思道法','quiz')">去刷题</button>
@@ -413,8 +439,8 @@ function renderQuizOne(){
         <div class="ans-line">参考答案：<b>${q.answer||'—'}</b></div>
         ${q.analysis?`<div class="analysis">${q.analysis}</div>`:''}
         <div class="action-row">
-          <button class="btn ghost" onclick="mark('know')">掌握了</button>
-          <button class="btn amber" onclick="mark('weak')">还需巩固</button>
+          <button class="btn amber" onclick="mark('weak')">不熟 · 待会再测</button>
+          <button class="btn ok" onclick="mark('know')">秒懂 · 直接秒了</button>
           <span class="spacer"></span>
           <button class="btn soft" onclick="step(1)">下一题</button>
         </div>
@@ -503,8 +529,8 @@ function renderCardOne(){
     </div>
     <div class="action-row">
       <button class="btn soft" onclick="stepCard(-1)">上一张</button>
-      <button class="btn ghost" onclick="markCard('know')">记得住</button>
-      <button class="btn amber" onclick="markCard('weak')">没记住</button>
+      <button class="btn amber" onclick="markCard('weak')">不熟 · 待会再测</button>
+      <button class="btn ok" onclick="markCard('know')">秒懂 · 直接秒了</button>
       <span class="spacer"></span>
       <button class="btn soft" onclick="stepCard(1)">下一张</button>
     </div>`;
@@ -559,10 +585,13 @@ function togglePlan(i, checked){
 
 /* ===== 路由与统计 ===== */
 function updateTopStats(){
-  const know = Object.values(progress).filter(p=>p.state==='know').length;
-  const weak = Object.values(progress).filter(p=>p.state==='weak').length;
-  el('stat-know').textContent = know;
-  el('stat-weak').textContent = weak;
+  const vals = Object.values(progress);
+  const know = vals.filter(p=>p.state==='know').length;
+  const weak = vals.filter(p=>p.state==='weak').length;
+  if(el('stat-know')) el('stat-know').textContent = know;
+  if(el('stat-weak')) el('stat-weak').textContent = weak;
+  if(el('stat-prac')) el('stat-prac').textContent = know+weak;
+  if(el('stat-total')) el('stat-total').textContent = QUESTIONS.length;
 }
 
 function route(){
