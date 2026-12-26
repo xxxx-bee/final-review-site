@@ -500,6 +500,7 @@ function chaptersOf(subject){
 
 function applyFilters(){
   state.list = QUESTIONS.filter(q=>{
+    if(state.route==='cards' && q.subject==='高数') return false;
     if(state.mod==='all' && state.courseOnly && !q.course) return false;
     if(state.subject!=='all' && q.subject!==state.subject) return false;
     if(state.chapter!=='all' && q.chapter!==state.chapter) return false;
@@ -597,6 +598,7 @@ function renderHome(){
 
 function subjCardHtml(sub, label, c){
   const open = state.openSubj===sub;
+  const hideMemorize = sub==='高数';
   const rows = chapterRows(sub).map(r=>`
     <div class="ch-row">
       <div class="ch-main">
@@ -607,7 +609,7 @@ function subjCardHtml(sub, label, c){
         </div>
       </div>
       <div class="ch-actions">
-        <button class="btn soft mini" onclick="goChapter('${sub}','${esc(r.chapter)}','cards')">背</button>
+        ${hideMemorize?'':`<button class="btn soft mini" onclick="goChapter('${sub}','${esc(r.chapter)}','cards')">背</button>`}
         <button class="btn soft mini" onclick="goChapter('${sub}','${esc(r.chapter)}','quiz')">刷</button>
       </div>
     </div>`).join('');
@@ -623,7 +625,7 @@ function subjCardHtml(sub, label, c){
       </div>
       <div class="subj-actions" onclick="event.stopPropagation()">
         <button class="btn" onclick="goSubj('${sub}','quiz')">去刷题</button>
-        <button class="btn ghost" onclick="goSubj('${sub}','cards')">去背诵</button>
+        ${hideMemorize?'':`<button class="btn ghost" onclick="goSubj('${sub}','cards')">去背诵</button>`}
       </div>
       <div class="subj-catalog" onclick="event.stopPropagation()">
         ${rows}
