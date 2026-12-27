@@ -1058,7 +1058,7 @@ function isoDate(y,m,d){ return `${y}-${String(m+1).padStart(2,'0')}-${String(d)
 function todayISO(){ const n=new Date(); return isoDate(n.getFullYear(),n.getMonth(),n.getDate()); }
 function planByDate(){
   const by = {};
-  PLAN.forEach((e,i)=>{ (by[e.date]=by[e.date]||[]).push(Object.assign({}, e, {idx:i})); });
+  PLAN.forEach((e,i)=>{ if(e.hidden) return; (by[e.date]=by[e.date]||[]).push(Object.assign({}, e, {idx:i})); });
   Object.values(by).forEach(arr=>arr.sort((a,b)=>a.start.localeCompare(b.start)));
   return by;
 }
@@ -1071,7 +1071,7 @@ function dayStatus(by, date){
 function renderPlan(){
   const by = planByDate();
   const today = todayISO();
-  const nonClass = PLAN.filter(e=>e.kind!=='class');
+  const nonClass = PLAN.filter(e=>e.kind!=='class' && !e.hidden);
   const total = nonClass.length;
   const doneAll = nonClass.filter((e,i)=>planDone[PLAN.indexOf(e)]).length;
   const pct = total ? Math.round(doneAll/total*100) : 0;
