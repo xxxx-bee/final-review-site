@@ -1059,6 +1059,7 @@ function todayISO(){ const n=new Date(); return isoDate(n.getFullYear(),n.getMon
 function planByDate(){
   const by = {};
   PLAN.forEach((e,i)=>{ (by[e.date]=by[e.date]||[]).push(Object.assign({}, e, {idx:i})); });
+  Object.values(by).forEach(arr=>arr.sort((a,b)=>a.start.localeCompare(b.start)));
   return by;
 }
 function dayStatus(by, date){
