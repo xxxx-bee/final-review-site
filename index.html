@@ -267,7 +267,7 @@ mark.hl{background:#FFE27A;color:#22262A;border-radius:3px;padding:0 2px}
     <div class="top-tools">
       <button class="btn soft mini" onclick="exportProgress()">导出进度</button>
       <button class="btn soft mini" onclick="document.getElementById('import-file').click()">导入进度</button>
-      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <input type="file" id="import-file" accept=".json,application/json" hidden onchange="importProgress(event)">
     </div>
   </div>
 </header>
