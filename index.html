@@ -820,35 +820,50 @@ function revealAns(){
 }
 
 /* ===== 默写自测：作答对照批改 ===== */
-function normChars(s){
-  return String(s||'').toLowerCase()
-    .replace(/\s/g,'')
-    .replace(/[，。、；：（）“”‘’《》〈〉…—·.,;:!?()【】\[\]"'\-/\\]/g,'')
-    .split('');
+/* 比对时忽略标点、空格、大小写；展示时保留原文标点，只给差异字标红 */
+const IGNORE_CH = /[\s，。、；：（）“”‘’《》〈〉…—·.,;:!?()【】\[\]"'\-/\\~]/;
+function tokenizeText(s){
+  const arr=[];
+  for(const ch of String(s||'')){
+    arr.push({ch, key: IGNORE_CH.test(ch) ? '' : ch.toLowerCase()});
+  }
+  return arr;
 }
 function escPlain(s){ return esc(s).replace(/\n/g,'<br>'); }
-function lcsAlign(U,R){
-  const m=U.length,n=R.length;
+function renderTokens(tokens, matched, cls){
+  let html='';
+  tokens.forEach((t,i)=>{
+    const piece = t.ch==='\n' ? '<br>' : esc(t.ch);
+    html += (t.key && !matched[i]) ? `<span class="${cls}">${piece}</span>` : piece;
+  });
+  return html;
+}
+function lcsAlign(usrText, refText){
+  const U=tokenizeText(usrText), R=tokenizeText(refText);
+  const ui=[], ri=[];
+  U.forEach((t,i)=>{ if(t.key) ui.push(i); });
+  R.forEach((t,i)=>{ if(t.key) ri.push(i); });
+  const m=ui.length,n=ri.length;
   const dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));
   for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)
-    dp[i][j]=U[i]===R[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
-  let i=0,j=0,ref='',usr='',wrong=0;
+    dp[i][j]=U[ui[i]].key===R[ri[j]].key?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const mu=new Array(U.length).fill(false), mr=new Array(R.length).fill(false);
+  let i=0,j=0,wrong=0;
   while(i<m||j<n){
-    if(i<m&&j<n&&U[i]===R[j]){ ref+=escPlain(R[j]); usr+=escPlain(U[i]); i++; j++; }
-    else if(j<n&&(i===m||dp[i][j+1]>=dp[i+1][j])){ ref+=`<span class="diff-miss">${escPlain(R[j])}</span>`; j++; wrong++; }
-    else { usr+=`<span class="diff-extra">${escPlain(U[i])}</span>`; i++; wrong++; }
+    if(i<m&&j<n&&U[ui[i]].key===R[ri[j]].key){ mu[ui[i]]=true; mr[ri[j]]=true; i++; j++; }
+    else if(j<n&&(i===m||dp[i][j+1]>=dp[i+1][j])){ j++; wrong++; }
+    else { i++; wrong++; }
   }
-  return {refHtml:ref,userHtml:usr,wrong};
+  return {userHtml:renderTokens(U,mu,'diff-extra'), refHtml:renderTokens(R,mr,'diff-miss'), wrong};
 }
 function selfFeedbackHtml(q){
-  const U=normChars(state.selfText), R=normChars(q.answer);
   const empty=state.selfText.trim()==='';
   let verdict='',cls='empty',userHtml='',refHtml='';
   if(empty){
     verdict='还没写答案，先默写后再点确认';
     refHtml=escPlain(q.answer);
   } else {
-    const d=lcsAlign(U,R);
+    const d=lcsAlign(state.selfText, q.answer);
     refHtml=d.refHtml; userHtml=d.userHtml;
     if(d.wrong===0){ cls='ok'; verdict='✅ 完全正确'; }
     else { cls='bad'; verdict=`⚠️ 有 ${d.wrong} 处不一致，红色为漏写或写错`; }
@@ -872,7 +887,11 @@ function mark(stateName, ev){
   progress[q.id] = {state:stateName, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(stateName, ev && ev.currentTarget);
-  if(state.mod==='all') setTimeout(()=>step(1), 350);
+  autoNextQuiz();
+}
+function autoNextQuiz(){
+  if(state.idx >= state.list.length-1) return;
+  setTimeout(()=>step(1), 350);
 }
 function step(d){
   const n = state.list.length;
@@ -1000,7 +1019,7 @@ function markCard(s, ev){
   progress[q.id] = {state:s, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(s, ev && ev.currentTarget);
-  if(state.mod==='all') setTimeout(()=>stepCard(1), 350);
+  if(state.idx < state.list.length-1) setTimeout(()=>stepCard(1), 350);
 }
 function stepCard(d){
   const n = state.list.length;
