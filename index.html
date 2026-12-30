@@ -831,11 +831,15 @@ function tokenizeText(s){
 }
 function escPlain(s){ return esc(s).replace(/\n/g,'<br>'); }
 function renderTokens(tokens, matched, cls){
-  let html='';
+  let html='', buf='', bad=false;
+  const flush=()=>{ if(buf){ html += bad ? `<span class="${cls}">${buf}</span>` : buf; buf=''; } };
   tokens.forEach((t,i)=>{
     const piece = t.ch==='\n' ? '<br>' : esc(t.ch);
-    html += (t.key && !matched[i]) ? `<span class="${cls}">${piece}</span>` : piece;
+    const cur = !!(t.key && !matched[i]);
+    if(cur!==bad){ flush(); bad=cur; }
+    buf += piece;
   });
+  flush();
   return html;
 }
 function lcsAlign(usrText, refText){
