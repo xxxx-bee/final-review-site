@@ -178,6 +178,8 @@ mark.hl{background:#FFE27A;color:#22262A;border-radius:3px;padding:0 2px}
 .flip-zone{perspective:1200px;margin:14px 0}
 .flip-card{position:relative;width:100%;transition:transform .45s;transform-style:preserve-3d;cursor:pointer}
 .flip-card.flipped{transform:rotateY(180deg)}
+.flip-card:not(.flipped) .flip-back{visibility:hidden}
+.flip-card.flipped .flip-front{visibility:hidden}
 .flip-card.pen-on{cursor:text}
 .q-card.pen-on{cursor:text}
 .q-card.pen-on ::selection{background:#FFE27A;color:#22262A}
