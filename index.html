@@ -740,7 +740,7 @@ function renderQuiz(){
     ${filtersBar()}
     <div class="progress-line">
       <span>第 ${list.length?state.idx+1:0} / ${list.length} 题</span>
-      <span>${state.subject==='all'?'全部科目':state.subject}</span>
+      <span>${state.subject==='all'?'全部科目':state.subject}${list.length&&state.idx>=list.length-1?' · 已是最后一题':''}</span>
     </div>
     <div id="quiz-body"></div>`;
   bindFilters(); renderFilters();
@@ -966,11 +966,23 @@ function mark(stateName, ev){
   progress[q.id] = {state:stateName, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(stateName, ev && ev.currentTarget);
-  autoNextQuiz();
+  autoNextQuiz(q.id);
 }
-function autoNextQuiz(){
+/* 标记后重算筛选，并准确跳到「原来的下一题」：
+   当前题被当前筛选过滤掉时，下一题会自动补到同一个位置；
+   已经是最后一题则原地不动，避免跳回上一题。 */
+function afterMark(prevId){
+  const oldIdx = state.idx;
+  const nextId = state.list[oldIdx+1] ? state.list[oldIdx+1].id : null;
+  if(!nextId) return;
+  applyFilters();
+  const ni = state.list.findIndex(q=>q.id===nextId);
+  state.idx = ni >= 0 ? ni : Math.min(oldIdx, Math.max(state.list.length-1, 0));
+  state.selfText=''; state.selfChecked=false; state.revealed=false;
+}
+function autoNextQuiz(prevId){
   if(state.idx >= state.list.length-1) return;
-  setTimeout(()=>step(1), 350);
+  setTimeout(()=>{ afterMark(prevId); renderQuiz(); }, 280);
 }
 function step(d){
   const n = state.list.length;
@@ -986,7 +998,7 @@ function renderCards(){
     ${filtersBar()}
     <div class="progress-line">
       <span>第 ${list.length?state.idx+1:0} / ${list.length} 张</span>
-      <span>点击卡片翻面</span>
+      <span>${state.idx>=list.length-1&&list.length?'已是最后一张 · ':''}点击卡片翻面</span>
     </div>
     <div id="cards-body"></div>`;
   bindFilters(); renderFilters();
@@ -1111,7 +1123,8 @@ function markCard(s, ev){
   progress[q.id] = {state:s, ts:Date.now()};
   saveProgress(); updateTopStats();
   fireFx(s, ev && ev.currentTarget);
-  if(state.idx < state.list.length-1) setTimeout(()=>stepCard(1), 350);
+  if(state.idx >= state.list.length-1) return;
+  setTimeout(()=>{ afterMark(q.id); renderCards(); }, 280);
 }
 function stepCard(d){
   const n = state.list.length;
