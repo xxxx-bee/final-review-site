@@ -714,7 +714,7 @@ function subjCardHtml(sub, label, c){
         <button class="btn" onclick="goSubj('${sub}','quiz')">去刷题</button>
         ${hideMemorize?'':`<button class="btn ghost" onclick="goSubj('${sub}','cards')">去背诵</button>`}
       </div>
-      ${sub==='管理学'?`<div class="key-note">★ 期末重点已置顶：1–7 章重点总结（刘洁老师课件）+ 11 章章节习题 + 案例分析，目录排在最前面。</div>`:''}
+      ${sub==='管理学'?`<div class="key-note">★ 期末重点已置顶：1–7 章重点总结（刘洁老师课件）→ 两套模拟卷（A 考 1–3 章、B 考 4–7 章，各 22 题）→ 11 章章节习题 → 案例分析，目录都排在最前面。</div>`:''}
       ${sub==='人工智能'?`<div class="key-note">★ 全部 400 题来自你的《人工智能知识题 总》：1–81 题按截图录入、82–400 题按文字录入，答案均以原题绿色标记为准。</div>`:''}
       <div class="subj-catalog" onclick="event.stopPropagation()">
         ${rows}
