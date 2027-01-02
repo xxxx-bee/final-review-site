@@ -310,6 +310,42 @@ const PLAN = [{"date": "2026-12-25", "start": "19:30", "end": "20:30", "kind": "
    一旦本地给它标了秒懂/不熟，以本地进度为准 */
 const SEED_WEAK = new Set(QUESTIONS.filter(q=>q.seedMistake).map(q=>q.id));
 
+/* 题库里存在同题干重复录入的题（如思政「人生目的」那条录了两遍）。
+   这些「孪生题」共享同一个掌握状态：标一张=标全部，列表里只显示一张，避免刷过还反复出现。 */
+function qNorm(s){
+  return String(s||'').replace(/<[^>]*>/g,'').replace(/[\s，,。．.、；;：:？?！!（）()【】\[\]“”"'‘’…—\-]/g,'').toLowerCase();
+}
+/* 孪生题判定：同一知识点的重复录入。
+   - 选择题/判断题：必须题干归一化后完全一致才算重复（不同题很容易同开头，不能误合并）
+   - 背诵卡/默写卡：先去掉“着的/有/是/哪/怎/样/什么”等虚词再比，能吃掉“有着怎样的/有哪些”这类改写 */
+const TWIN_STOP = /[着的有是哪怎些样吗呢什么]/g;
+function qStem(s){
+  return qNorm(s).replace(TWIN_STOP,'');
+}
+function twinKey(q){
+  const base = q.subject + '|' + q.chapter + '|' + (q.type||'') + '|';
+  const isCard = (q.type === 'card' || q.type === 'blank');
+  return base + (isCard ? qStem(q.q) : qNorm(q.q));
+}
+const TWIN = (function(){
+  const m = new Map();
+  QUESTIONS.forEach(q=>{
+    const k = twinKey(q);
+    if(!m.has(k)) m.set(k, []);
+    m.get(k).push(q.id);
+  });
+  return m;
+})();
+const TWIN_OF = (function(){
+  const t = new Map();
+  TWIN.forEach(ids=>{ if(ids.length>1) ids.forEach(id=>t.set(id, ids)); });
+  return t;
+})();
+function twinsOf(id){
+  const arr = TWIN_OF.get(id);
+  return arr || [id];
+}
+
 const EXAMS = [
   {iso:'2027-01-11', date:'1/11 周一', time:'09:30–11:30', name:'大学英语1', room:'雁山6号楼 06206D'},
   {iso:'2027-01-13', date:'1/13 周三', time:'09:30–11:00', name:'思想道德与法治', room:'雁山4号楼 04111D'},
@@ -447,6 +483,10 @@ const state = {
 
 function pstate(id){
   if(progress[id]) return progress[id].state;
+  if(typeof twinsOf === 'function'){
+    const t = twinsOf(id);
+    for(let i=0;i<t.length;i++){ if(progress[t[i]]) return progress[t[i]].state; }
+  }
   return SEED_WEAK.has(id) ? 'weak' : null;
 }
 
@@ -563,6 +603,7 @@ function chapCmp(a,b){
 }
 
 function applyFilters(){
+  const seenTwin = new Set();
   state.list = QUESTIONS.filter(q=>{
     if(state.route==='cards' && q.subject==='高数') return false;
     if(state.mod==='all' && state.courseOnly && !q.course) return false;
@@ -573,6 +614,9 @@ function applyFilters(){
     if(state.mod==='practiced' && !st) return false;
     if(state.mod==='know' && st!=='know') return false;
     if(state.mod==='weak' && st!=='weak') return false;
+    const tKey = twinKey(q);
+    if(seenTwin.has(tKey)) return false;
+    seenTwin.add(tKey);
     return true;
   });
   state.idx = Math.min(state.idx, Math.max(state.list.length-1, 0));
@@ -991,7 +1035,7 @@ function checkSelf(){
 function rewriteSelf(){ state.selfText=''; state.selfChecked=false; renderQuizOne(); }
 function mark(stateName, ev){
   const q = current(); if(!q) return;
-  progress[q.id] = {state:stateName, ts:Date.now()};
+  twinsOf(q.id).forEach(id=>{ progress[id] = {state:stateName, ts:Date.now()}; });
   saveProgress(); updateTopStats();
   fireFx(stateName, ev && ev.currentTarget);
   autoNextQuiz(q.id);
@@ -1079,7 +1123,18 @@ function renderCardOne(){
     }
   });
 }
-function flipCard(){ if(state.pen) return; state.revealed = !state.revealed; renderCardOne(); }
+function flipCard(){
+  if(state.pen) return;
+  state.revealed = !state.revealed;
+  const f = el('flip');
+  if(!f){ renderCardOne(); return; }
+  /* 直接切 class，不重绘卡片：重绘会让内容先消失再出现，看起来“闪一下”；
+     同时关掉 transform 过渡，答案立刻出现，不做 0.45s 的翻转动画。 */
+  f.style.transition = 'none';
+  f.classList.toggle('flipped', state.revealed);
+  void f.offsetWidth;
+  f.style.transition = '';
+}
 function togglePen(){ state.pen = !state.pen; if(state.route==='cards') renderCardOne(); else renderQuizOne(); }
 function textPlainOffset(root, node, offset){
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -1148,7 +1203,7 @@ function unmarkThis(el, ev){
 }
 function markCard(s, ev){
   const q = current(); if(!q) return;
-  progress[q.id] = {state:s, ts:Date.now()};
+  twinsOf(q.id).forEach(id=>{ progress[id] = {state:s, ts:Date.now()}; });
   saveProgress(); updateTopStats();
   fireFx(s, ev && ev.currentTarget);
   if(state.idx >= state.list.length-1) return;
